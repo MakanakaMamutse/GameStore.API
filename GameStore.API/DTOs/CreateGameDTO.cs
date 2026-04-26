@@ -1,8 +1,10 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace GameStore.API.DTOs;
 
 public record CreateGameDTO(
-    string Name,
-    string Genre,
-    decimal Price,
-    DateOnly ReleaseDate
+    [Required][StringLength(50)] string Name,
+    [Required][StringLength(20)] string Genre,
+    [Required][Range(1, 99.99)] decimal Price,
+    [Required] DateOnly ReleaseDate
 );
