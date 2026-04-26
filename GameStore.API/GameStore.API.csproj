@@ -9,6 +9,11 @@
   <ItemGroup>
     <Folder Include="DTOs\" />
     <Folder Include="EndPoints\" />
+    <Folder Include="Models\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.1" />
   </ItemGroup>
 
 </Project>
