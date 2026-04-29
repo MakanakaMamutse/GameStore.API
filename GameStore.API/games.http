@@ -9,7 +9,7 @@ Content-Type: application/json
 
 {
     "name": "Cyberpunk 2077",
-    "genre": "Action RPG",
+    "genreId": 1,
     "price": 59.99,
     "releaseDate": "2020-12-10"
 }
