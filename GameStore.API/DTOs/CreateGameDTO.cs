@@ -4,7 +4,7 @@ namespace GameStore.API.DTOs;
 
 public record CreateGameDTO(
     [Required][StringLength(50)] string Name,
-    [Required][StringLength(20)] string Genre,
+    [Required][Range(1, 50)] int GenreID,
     [Required][Range(1, 99.99)] decimal Price,
     [Required] DateOnly ReleaseDate
 );

@@ -1,4 +1,6 @@
+using GameStore.API.Data;
 using GameStore.API.DTOs;
+using GameStore.API.Models;
 
 namespace GameStore.API.EndPoints;
 
@@ -43,18 +45,33 @@ public static class GamesEndpoints
            .WithName(GetGameEndpointName);
 
         // POST /games
-        group.MapPost("/", (CreateGameDTO newGame) =>
+        // dbContext is injected by .NET's DI container — we never call new GameStoreContext() ourselves.
+        // It's registered as Scoped, meaning each HTTP request gets its own instance.
+        // This prevents the internal change tracker (an in-RAM list of modified objects) from getting
+        // corrupted when multiple requests hit the API at the same time (which would happen with Singleton).
+
+        group.MapPost("/", (CreateGameDTO newGame, GameStoreContext dbContext) =>
         {
-            int newId = games.Max(game => game.Id) + 1;
-            GameDTO gameToAdd = new(
-                newId,
-                newGame.Name,
-                newGame.Genre,
-                newGame.Price,
-                newGame.ReleaseDate
+            Game gameToAdd = new()
+            {
+                Name = newGame.Name,
+                GenreId = newGame.GenreID,
+                Price = newGame.Price,
+                ReleaseDate = newGame.ReleaseDate
+            };
+
+            dbContext.Games.Add(gameToAdd);
+            dbContext.SaveChanges();
+
+            GameDetailsDTO gameDTO = new(
+                gameToAdd.Id,
+                gameToAdd.Name,
+                gameToAdd.GenreId,
+                gameToAdd.Price,
+                gameToAdd.ReleaseDate
             );
-            games.Add(gameToAdd);
-            return Results.CreatedAtRoute(GetGameEndpointName, new { id = newId }, gameToAdd);
+
+            return Results.CreatedAtRoute(GetGameEndpointName, new { id = gameDTO.Id }, gameDTO);
         });
 
         // PUT /games/{id}
