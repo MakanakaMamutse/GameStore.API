@@ -1,16 +1,16 @@
 GET http://localhost:5263/games
 
 ###
-GET http://localhost:5263/games/1
+GET http://localhost:5263/games/4
 
 ###
 POST http://localhost:5263/games
 Content-Type: application/json
 
 {
-    "name": "Cyberpunk 2077",
-    "genreId": 1,
-    "price": 59.99,
+    "name": "Spider-Man: Miles Morales Ultimate Edition",
+    "genreId": 4,
+    "price": 89.99,
     "releaseDate": "2020-12-10"
 }
 

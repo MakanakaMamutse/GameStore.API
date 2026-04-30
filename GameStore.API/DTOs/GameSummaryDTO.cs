@@ -1,6 +1,6 @@
 namespace GameStore.API.DTOs;
 
-public record GameDTO(
+public record GameSummaryDTO(
     int Id,
     string Name,
     string Genre,

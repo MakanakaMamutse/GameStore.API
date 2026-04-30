@@ -1,6 +1,7 @@
 using GameStore.API.Data;
 using GameStore.API.DTOs;
 using GameStore.API.Models;
+using Microsoft.EntityFrameworkCore;
 
 namespace GameStore.API.EndPoints;
 
@@ -8,7 +9,7 @@ public static class GamesEndpoints
 {
     const string GetGameEndpointName = "GetGame";
 
-    private static readonly List<GameDTO> games = [
+    private static readonly List<GameSummaryDTO> games = [
         new (
         1,
         "The Legend of Zelda: Breath of the Wild",
@@ -34,13 +35,33 @@ public static class GamesEndpoints
         var group = app.MapGroup("/games");
 
         // GET /games
-        group.MapGet("/", () => games);
+        group.MapGet("/", async (GameStoreContext dbContext) =>
+        await dbContext.Games
+            .Include(game => game.Genre)
+            .Select(game => new GameSummaryDTO(
+                game.Id,
+                game.Name,
+                game.Genre!.Name,
+                game.Price,
+                game.ReleaseDate
+            ))
+            .AsNoTracking()
+            .ToListAsync());
 
         // GET /games/{id}
-        group.MapGet("/{id}", (int id) =>
+        group.MapGet("/{id}", async (int id, GameStoreContext dbContext) =>
         {
-            var game = games.Find(game => game.Id == id);
-            return game is null ? Results.NotFound() : Results.Ok(game);
+            var game = await dbContext.Games.FindAsync(id);
+            return game is null ? Results.NotFound() : Results.Ok(
+
+                new GameDetailsDTO(
+                    game.Id,
+                    game.Name,
+                    game.GenreId,
+                    game.Price,
+                    game.ReleaseDate
+                )
+            );
         })
            .WithName(GetGameEndpointName);
 
@@ -50,7 +71,7 @@ public static class GamesEndpoints
         // This prevents the internal change tracker (an in-RAM list of modified objects) from getting
         // corrupted when multiple requests hit the API at the same time (which would happen with Singleton).
 
-        group.MapPost("/", (CreateGameDTO newGame, GameStoreContext dbContext) =>
+        group.MapPost("/", async (CreateGameDTO newGame, GameStoreContext dbContext) =>
         {
             Game gameToAdd = new()
             {
@@ -61,7 +82,7 @@ public static class GamesEndpoints
             };
 
             dbContext.Games.Add(gameToAdd);
-            dbContext.SaveChanges();
+            await dbContext.SaveChangesAsync();
 
             GameDetailsDTO gameDTO = new(
                 gameToAdd.Id,
@@ -84,7 +105,7 @@ public static class GamesEndpoints
                 return Results.NotFound();
             }
 
-            games[index] = new GameDTO(
+            games[index] = new GameSummaryDTO(
                 id,
                 updatedGame.Name,
                 updatedGame.Genre,
