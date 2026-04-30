@@ -9,32 +9,17 @@ public static class GamesEndpoints
 {
     const string GetGameEndpointName = "GetGame";
 
-    private static readonly List<GameSummaryDTO> games = [
-        new (
-        1,
-        "The Legend of Zelda: Breath of the Wild",
-        "Action-Adventure",
-        59.99m,
-        new DateOnly(2017, 3, 3)),
-    new (
-        2,
-        "God of War",
-        "Action-Adventure",
-        49.99m,
-        new DateOnly(2018, 4, 20)),
-    new (
-        3,
-        "Red Dead Redemption 2",
-        "Action-Adventure",
-        39.99m,
-        new DateOnly(2018, 10, 26)),
-];
-
     public static void MapGamesEndpoints(this WebApplication app)
     {
+        // GameStoreContext is our DB connection — registered as Scoped in Program.cs via AddSqlite<GameStoreContext>().
+        // Scoped means .NET creates one instance per HTTP request and injects it automatically into each endpoint.
+        // We never call new GameStoreContext() ourselves — the DI container handles it.
         var group = app.MapGroup("/games");
 
         // GET /games
+        // .Include() JOINs the Genres table so game.Genre isn't null — EF doesn't load related tables by default.
+        // .AsNoTracking() skips the change tracker since we're only reading — no point tracking objects we won't modify.
+        // .ToListAsync() is what actually fires the SQL query — async so the thread is freed while the DB responds.
         group.MapGet("/", async (GameStoreContext dbContext) =>
         await dbContext.Games
             .Include(game => game.Genre)
@@ -49,6 +34,8 @@ public static class GamesEndpoints
             .ToListAsync());
 
         // GET /games/{id}
+        // FindAsync hits the real DB — async so the thread isn't blocked waiting for the DB to respond.
+        // We return a GameDetailsDTO instead of the raw Game model to control exactly what the API exposes.
         group.MapGet("/{id}", async (int id, GameStoreContext dbContext) =>
         {
             var game = await dbContext.Games.FindAsync(id);
@@ -66,11 +53,9 @@ public static class GamesEndpoints
            .WithName(GetGameEndpointName);
 
         // POST /games
-        // dbContext is injected by .NET's DI container — we never call new GameStoreContext() ourselves.
-        // It's registered as Scoped, meaning each HTTP request gets its own instance.
-        // This prevents the internal change tracker (an in-RAM list of modified objects) from getting
-        // corrupted when multiple requests hit the API at the same time (which would happen with Singleton).
-
+        // newGame comes from the request body (JSON). dbContext is injected by the DI container — not passed by us.
+        // SaveChangesAsync is async — releases the thread while the DB writes the new row to disk.
+        // After saving, EF populates gameToAdd.Id with the auto-generated DB id, which we use in CreatedAtRoute.
         group.MapPost("/", async (CreateGameDTO newGame, GameStoreContext dbContext) =>
         {
             Game gameToAdd = new()
@@ -96,29 +81,32 @@ public static class GamesEndpoints
         });
 
         // PUT /games/{id}
-        group.MapPut("/{id}", (int id, UpdateGameDTO updatedGame) =>
+        // FindAsync fetches the existing row — EF tracks it so when we modify properties and call SaveChangesAsync,
+        // EF knows what changed and only updates those columns.
+        group.MapPut("/{id}", async (int id, UpdateGameDTO updatedGame, GameStoreContext dbContext) =>
         {
-            var index = games.FindIndex(game => game.Id == id);
+            var existingGame = await dbContext.Games.FindAsync(id);
 
-            if (index == -1)
+            if (existingGame is null)
             {
                 return Results.NotFound();
             }
 
-            games[index] = new GameSummaryDTO(
-                id,
-                updatedGame.Name,
-                updatedGame.Genre,
-                updatedGame.Price,
-                updatedGame.ReleaseDate
-            );
+            existingGame.Name = updatedGame.Name;
+            existingGame.GenreId = updatedGame.GenreID;
+            existingGame.Price = updatedGame.Price;
+            existingGame.ReleaseDate = updatedGame.ReleaseDate;
+
+            await dbContext.SaveChangesAsync();
             return Results.NoContent();
         });
 
         // DELETE /games/{id}
-        group.MapDelete("/{id}", (int id) =>
+        // ExecuteDeleteAsync is a bulk deletion — it sends a single DELETE SQL statement directly to the DB
+        // without loading the entity into memory first. Faster and cheaper than FindAsync + Remove + SaveChanges.
+        group.MapDelete("/{id}", async (int id, GameStoreContext dbContext) =>
         {
-            games.RemoveAll(game => game.Id == id);
+            await dbContext.Games.Where(game => game.Id == id).ExecuteDeleteAsync();
             return Results.NoContent();
         });
 
